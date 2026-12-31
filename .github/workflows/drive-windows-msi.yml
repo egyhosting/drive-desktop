@@ -1,0 +1,109 @@
+# SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
+# SPDX-License-Identifier: GPL-2.0-or-later
+name: EgyHosting Drive Windows MSI
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - egyhosting/drive-brand
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  msi:
+    name: Build and test the MSI
+    runs-on: windows-2022
+    timeout-minutes: 300
+    env:
+      CRAFT_TARGET: windows-msvc2022_64-cl
+      CRAFT_MASTER_LOCATION: ${{ github.workspace }}\CraftMaster
+      CRAFT_MASTER_CONFIG: ${{ github.workspace }}\craftmaster.ini
+      DRIVE_BUILD_NUMBER: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.12'
+
+      - name: Prepare the environment
+        shell: pwsh
+        run: |
+          choco install inkscape -y --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "WIX=$($env:WIX.TrimEnd('\').Replace('\', '/'))" | Out-File $env:GITHUB_ENV -Append
+          (Get-Content $env:CRAFT_MASTER_CONFIG) -replace '^nextcloud-client.buildTests = .*', 'nextcloud-client.buildTests = False' |
+              Set-Content $env:CRAFT_MASTER_CONFIG
+
+      - name: Restore Craft dependencies
+        id: craft-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ env.CRAFT_MASTER_LOCATION }}
+            ${{ github.workspace }}\craft-clone
+            ${{ github.workspace }}\${{ env.CRAFT_TARGET }}
+          key: ${{ runner.os }}-drive-craft-v1-${{ hashFiles('craftmaster.ini') }}
+
+      - name: Install the client dependencies with Craft
+        if: steps.craft-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          & cmd /C "git clone -q --depth=1 https://github.com/KDE/craftmaster.git ${{ env.CRAFT_MASTER_LOCATION }} 2>&1"
+          function craft() {
+              python "${{ env.CRAFT_MASTER_LOCATION }}\CraftMaster.py" --config "${{ env.CRAFT_MASTER_CONFIG }}" --target ${{ env.CRAFT_TARGET }} -c $args
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          craft --add-blueprint-repository "https://github.com/nextcloud/craft-blueprints-kde.git|stable-35.0|"
+          craft --add-blueprint-repository "https://github.com/nextcloud/craft-blueprints-nextcloud.git|stable-35.0|"
+          craft craft
+          craft --install-deps nextcloud-client
+
+      - name: Save Craft dependencies
+        if: steps.craft-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ env.CRAFT_MASTER_LOCATION }}
+            ${{ github.workspace }}\craft-clone
+            ${{ github.workspace }}\${{ env.CRAFT_TARGET }}
+          key: ${{ steps.craft-cache.outputs.cache-primary-key }}
+
+      - name: Compile
+        shell: pwsh
+        run: |
+          $env:PATH = "${{ github.workspace }}\${{ env.CRAFT_TARGET }}\bin;$env:PATH"
+          python "${{ env.CRAFT_MASTER_LOCATION }}\CraftMaster.py" --config "${{ env.CRAFT_MASTER_CONFIG }}" --target ${{ env.CRAFT_TARGET }} -c --src-dir ${{ github.workspace }} nextcloud-client
+          exit $LASTEXITCODE
+
+      - name: Build the MSI
+        shell: pwsh
+        run: admin\win\egyhosting\build-msi.ps1 -CraftRoot "${{ github.workspace }}\${{ env.CRAFT_TARGET }}" -OutputDir "$env:RUNNER_TEMP\msi"
+
+      - name: Upload the MSI
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: EgyHostingDrive-msi
+          path: ${{ runner.temp }}\msi\*.msi
+          if-no-files-found: error
+
+      - name: Install, start and remove the client
+        shell: pwsh
+        run: |
+          $msi = (Get-ChildItem "$env:RUNNER_TEMP\msi" -Filter *.msi).FullName
+          admin\win\egyhosting\test-msi.ps1 -Msi $msi -OutputDir "$env:RUNNER_TEMP\msi-test"
+
+      - name: Upload the test results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: msi-test
+          path: ${{ runner.temp }}\msi-test
+          if-no-files-found: warn
