@@ -10,16 +10,16 @@ if(NEXTCLOUD_DEV)
     set( APPLICATION_EXECUTABLE "nextclouddev" )
     set( APPLICATION_ICON_NAME  "Nextcloud" )
 else()
-    set( APPLICATION_NAME       "Nextcloud" )
-    set( APPLICATION_SHORTNAME  "Nextcloud" )
-    set( APPLICATION_EXECUTABLE "nextcloud" )
+    set( APPLICATION_NAME       "EgyHosting Drive" )
+    set( APPLICATION_SHORTNAME  "EgyHostingDrive" )
+    set( APPLICATION_EXECUTABLE "egyhostingdrive" )
     set( APPLICATION_ICON_NAME  "${APPLICATION_SHORTNAME}" )
 endif()
 
 set( APPLICATION_CONFIG_NAME "${APPLICATION_EXECUTABLE}" )
-set( APPLICATION_DOMAIN     "nextcloud.com" )
-set( APPLICATION_VENDOR     "Nextcloud GmbH" )
-set( APPLICATION_UPDATE_URL "https://updates.nextcloud.org/client/" CACHE STRING "URL for updater" )
+set( APPLICATION_DOMAIN     "egyhosting.com" )
+set( APPLICATION_VENDOR     "EgyHosting" )
+set( APPLICATION_UPDATE_URL "" CACHE STRING "URL for updater" )
 set(APPLICATION_SPARKLE_PUBLIC_ED_KEY "c3RcfDWDayvsYSZW8FhZN1UOJhvPVN30zleb4zOqbtU=" CACHE STRING "Base64-encoded Sparkle EdDSA public key for macOS updates")
 set( APPLICATION_HELP_URL   "" CACHE STRING "URL for the help menu" )
 
@@ -80,16 +80,16 @@ if(APPLE)
 endif()
 
 set( APPLICATION_ICON_SET   "SVG" )
-set( APPLICATION_SERVER_URL "" CACHE STRING "URL for the server to use. If entered, the UI field will be pre-filled with it" )
+set( APPLICATION_SERVER_URL "https://drive.egyhosting.com" CACHE STRING "URL for the server to use. If entered, the UI field will be pre-filled with it" )
 set( APPLICATION_SERVER_URL_ENFORCE ON ) # If set and APPLICATION_SERVER_URL is defined, the server can only connect to the pre-defined URL
-set( APPLICATION_REV_DOMAIN "com.nextcloud.desktopclient" )
-set( APPLICATION_REV_DOMAIN_DBUS "desktopclient.nextcloud.com" )
+set( APPLICATION_REV_DOMAIN "com.egyhosting.drive.desktop" )
+set( APPLICATION_REV_DOMAIN_DBUS "desktop.drive.egyhosting.com" )
 set( DEVELOPMENT_TEAM "NKUJUXUJ3B" CACHE STRING "Apple Development Team ID" )
-set( APPLICATION_VIRTUALFILE_SUFFIX "nextcloud" CACHE STRING "Virtual file suffix (not including the .)")
+set( APPLICATION_VIRTUALFILE_SUFFIX "egydrive" CACHE STRING "Virtual file suffix (not including the .)")
 set( APPLICATION_OCSP_STAPLING_ENABLED OFF )
 set( APPLICATION_FORBID_BAD_SSL OFF )
 
-set( LINUX_PACKAGE_SHORTNAME "nextcloud" )
+set( LINUX_PACKAGE_SHORTNAME "egyhostingdrive" )
 set( LINUX_APPLICATION_ID "${APPLICATION_REV_DOMAIN}.${LINUX_PACKAGE_SHORTNAME}")
 if(LINUX)
     set( APPLICATION_ICON_NAME "${LINUX_APPLICATION_ID}" )
@@ -103,13 +103,22 @@ set( MAC_INSTALLER_BACKGROUND_FILE "${CMAKE_SOURCE_DIR}/admin/osx/installer-back
 # set( THEME_INCLUDE          "${OEM_THEME_DIR}/mytheme.h" )
 # set( APPLICATION_LICENSE    "${OEM_THEME_DIR}/license.txt )
 
+# Build number of the packaged release, set by the Windows release workflow
+if(DEFINED ENV{DRIVE_BUILD_NUMBER})
+    set( MIRALL_VERSION_BUILD "$ENV{DRIVE_BUILD_NUMBER}" )
+endif()
+
 ## Updater options
-option( BUILD_UPDATER "Build updater" ON )
+option( BUILD_UPDATER "Build updater" OFF )
 
 option( WITH_PROVIDERS "Build with providers list" ON )
 
 option( ENFORCE_VIRTUAL_FILES_SYNC_FOLDER "Enforce use of virtual files sync folder when available" OFF )
 option( DISABLE_VIRTUAL_FILES_SYNC_FOLDER "Disable use of virtual files sync folder even when available" OFF )
+
+option( DISABLE_ACCOUNT_MIGRATION "Exclude legacy account migration and import" ON )
+option( WIZARD_HIDE_SELF_HOST_BUTTON "Hide the Self-host button in the account setup wizard" ON )
+option( WIZARD_HIDE_SIGNUP_BUTTON "Hide the Sign up button in the account setup wizard" ON )
 
 option(ENFORCE_SINGLE_ACCOUNT "Enforce use of a single account in desktop client" OFF)
 
@@ -118,7 +127,7 @@ option( DO_NOT_USE_PROXY "Do not use system wide proxy, instead always do a dire
 option( WIN_DISABLE_USERNAME_PREFILL "Do not prefill the Windows user name when creating a new account" OFF )
 
 ## Theming options
-set(NEXTCLOUD_BACKGROUND_COLOR "#0082c9" CACHE STRING "Default Nextcloud background color")
+set(NEXTCLOUD_BACKGROUND_COLOR "#1B75BC" CACHE STRING "Default Nextcloud background color")
 set( APPLICATION_WIZARD_HEADER_BACKGROUND_COLOR ${NEXTCLOUD_BACKGROUND_COLOR} CACHE STRING "Hex color of the wizard header background")
 set( APPLICATION_WIZARD_HEADER_TITLE_COLOR "#ffffff" CACHE STRING "Hex color of the text in the wizard header")
 option( APPLICATION_WIZARD_USE_CUSTOM_LOGO "Use the logo from ':/client/theme/colored/wizard_logo.(png|svg)' else the default application icon is used" ON )
@@ -128,23 +137,23 @@ option( APPLICATION_WIZARD_USE_CUSTOM_LOGO "Use the logo from ':/client/theme/co
 #
 if(WIN32)
     # Context Menu
-    set( WIN_SHELLEXT_CONTEXT_MENU_GUID      "{BC6988AB-ACE2-4B81-84DC-DC34F9B24401}" )
+    set( WIN_SHELLEXT_CONTEXT_MENU_GUID      "{B4B1330F-D5EF-4EDB-A6E2-9E0CDB0E6121}" )
 
     # Overlays
-    set( WIN_SHELLEXT_OVERLAY_GUID_ERROR     "{E0342B74-7593-4C70-9D61-22F294AAFE05}" )
-    set( WIN_SHELLEXT_OVERLAY_GUID_OK        "{E1094E94-BE93-4EA2-9639-8475C68F3886}" )
-    set( WIN_SHELLEXT_OVERLAY_GUID_OK_SHARED "{E243AD85-F71B-496B-B17E-B8091CBE93D2}" )
-    set( WIN_SHELLEXT_OVERLAY_GUID_SYNC      "{E3D6DB20-1D83-4829-B5C9-941B31C0C35A}" )
-    set( WIN_SHELLEXT_OVERLAY_GUID_WARNING   "{E4977F33-F93A-4A0A-9D3C-83DEA0EE8483}" )
+    set( WIN_SHELLEXT_OVERLAY_GUID_ERROR     "{D5FD8AF7-7180-4A64-8860-40049FC21254}" )
+    set( WIN_SHELLEXT_OVERLAY_GUID_OK        "{D83DA2A2-AD5A-409D-8B03-3189782817F8}" )
+    set( WIN_SHELLEXT_OVERLAY_GUID_OK_SHARED "{75C9D116-74C0-44C5-93C1-99A8B7E16116}" )
+    set( WIN_SHELLEXT_OVERLAY_GUID_SYNC      "{61F857CD-FEFE-445D-B185-1E70BE024B06}" )
+    set( WIN_SHELLEXT_OVERLAY_GUID_WARNING   "{73A40FEA-E576-445A-9C70-8FBA34BD97B1}" )
 
     # MSI Upgrade Code (without brackets)
-    set( WIN_MSI_UPGRADE_CODE                "FD2FCCA9-BB8F-4485-8F70-A0621B84A7F4" )
+    set( WIN_MSI_UPGRADE_CODE                "43A50D67-8DA0-44D5-A12D-EFE6499E62C8" )
 
     # UpgradeCode (without brackets) of a legacy MSI product to replace set via brander
     set( WIN_MSI_LEGACY_UPGRADE_CODE         "" )
 
     # Windows build options
-    option( BUILD_WIN_MSI "Build MSI scripts and helper DLL" OFF )
+    option( BUILD_WIN_MSI "Build MSI scripts and helper DLL" ON )
     option( BUILD_WIN_TOOLS "Build Win32 migration tools" OFF )
 endif()
 

@@ -1,0 +1,4 @@
+The EgyHosting and EgyHosting Drive names and logos are trademarks of EgyHosting.
+They may be distributed unmodified as part of this software. They may not be used
+in modified versions of this software, or for any other purpose, without written
+permission from EgyHosting.
