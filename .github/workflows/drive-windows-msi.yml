@@ -77,12 +77,19 @@ jobs:
             ${{ github.workspace }}\${{ env.CRAFT_TARGET }}
           key: ${{ steps.craft-cache.outputs.cache-primary-key }}
 
+      - name: Identify the client sources
+        id: sources
+        shell: bash
+        run: |
+          key=$(git ls-tree HEAD -- CMakeLists.txt NEXTCLOUD.cmake NextcloudCPack.cmake VERSION.cmake config.h.in theme.qrc.in version.h.in craftmaster.ini admin/win/msi admin/win/tools admin/win/egyhosting/stage-client.ps1 cmake shell_integration/windows src theme translations | sha256sum | cut -c1-40)
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+
       - name: Restore the compiled client
         id: client-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.STAGE_DIR }}
-          key: ${{ runner.os }}-drive-client-${{ hashFiles('*.cmake', '*.in', 'CMakeLists.txt', 'craftmaster.ini', 'admin/win/msi/**', 'admin/win/tools/**', 'admin/win/egyhosting/stage-client.ps1', 'cmake/**', 'shell_integration/windows/**', 'src/**', 'theme/**', 'translations/**') }}
+          key: ${{ runner.os }}-drive-client-${{ steps.sources.outputs.key }}
 
       - name: Compile
         if: steps.client-cache.outputs.cache-hit != 'true'
