@@ -12,21 +12,23 @@ param(
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path "$PSScriptRoot\..\..\..").Path
 $craftBin = Join-Path $CraftRoot 'bin'
-$packageBuild = Join-Path $CraftRoot 'build\nextcloud-client'
 
 function Assert-ExitCode([string] $what) {
     if ($LASTEXITCODE -ne 0) { throw "$what failed with exit code $LASTEXITCODE" }
 }
 
-function Find-One([string] $root, [string] $name) {
-    $found = Get-ChildItem -Path $root -Recurse -File -Filter $name | Select-Object -First 1
+function Find-One([string] $root, [string] $name, [string] $folder = '') {
+    $found = Get-ChildItem -Path (Join-Path $root $folder) -Recurse -File -Filter $name | Select-Object -First 1
     if (!$found) { throw "$name not found under $root" }
     return $found.FullName
 }
 
-$image = Get-ChildItem $packageBuild -Directory -Filter 'image*' | Select-Object -First 1
-if (!$image) { throw "No install image under $packageBuild" }
-$image = $image.FullName
+# Craft moves the build to a short path at the root of the drive, one folder per package
+$packageBuild = @(Join-Path $CraftRoot 'build\nextcloud-client') + @(Get-ChildItem "$(Split-Path -Qualifier $CraftRoot)\_" -Directory -ErrorAction SilentlyContinue).FullName |
+    Where-Object { $_ -and (Test-Path "$_\image*\msi\make-msi.bat") } | Select-Object -First 1
+if (!$packageBuild) { throw 'No install image of the client found' }
+Write-Host "Packaging from $packageBuild"
+$image = Split-Path (Split-Path (Find-One $packageBuild 'make-msi.bat' 'image*'))
 $msiDir = Split-Path (Find-One $image 'make-msi.bat')
 
 $collect = Join-Path $OutputDir 'collect'
