@@ -23,6 +23,7 @@ jobs:
       CRAFT_TARGET: windows-msvc2022_64-cl
       CRAFT_MASTER_LOCATION: ${{ github.workspace }}\CraftMaster
       CRAFT_MASTER_CONFIG: ${{ github.workspace }}\craftmaster.ini
+      STAGE_DIR: ${{ github.workspace }}\stage
       DRIVE_BUILD_NUMBER: ${{ github.run_number }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -76,16 +77,32 @@ jobs:
             ${{ github.workspace }}\${{ env.CRAFT_TARGET }}
           key: ${{ steps.craft-cache.outputs.cache-primary-key }}
 
+      - name: Restore the compiled client
+        id: client-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.STAGE_DIR }}
+          key: ${{ runner.os }}-drive-client-${{ hashFiles('*.cmake', '*.in', 'CMakeLists.txt', 'craftmaster.ini', 'admin/win/msi/**', 'admin/win/tools/**', 'admin/win/egyhosting/stage-client.ps1', 'cmake/**', 'shell_integration/windows/**', 'src/**', 'theme/**', 'translations/**') }}
+
       - name: Compile
+        if: steps.client-cache.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
           $env:PATH = "${{ github.workspace }}\${{ env.CRAFT_TARGET }}\bin;$env:PATH"
           python "${{ env.CRAFT_MASTER_LOCATION }}\CraftMaster.py" --config "${{ env.CRAFT_MASTER_CONFIG }}" --target ${{ env.CRAFT_TARGET }} -c --src-dir ${{ github.workspace }} nextcloud-client
-          exit $LASTEXITCODE
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          admin\win\egyhosting\stage-client.ps1 -CraftRoot "${{ github.workspace }}\${{ env.CRAFT_TARGET }}" -StageDir "$env:STAGE_DIR"
+
+      - name: Save the compiled client
+        if: steps.client-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.STAGE_DIR }}
+          key: ${{ steps.client-cache.outputs.cache-primary-key }}
 
       - name: Build the MSI
         shell: pwsh
-        run: admin\win\egyhosting\package-msi.ps1 -CraftRoot "${{ github.workspace }}\${{ env.CRAFT_TARGET }}" -OutputDir "$env:RUNNER_TEMP\msi"
+        run: admin\win\egyhosting\package-msi.ps1 -CraftRoot "${{ github.workspace }}\${{ env.CRAFT_TARGET }}" -StageDir "$env:STAGE_DIR" -OutputDir "$env:RUNNER_TEMP\msi"
 
       - name: Upload the MSI
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

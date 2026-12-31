@@ -4,6 +4,7 @@
 # Collects the client built by KDE Craft with everything it needs at runtime and packs it into an MSI.
 param(
     [Parameter(Mandatory)] [string] $CraftRoot,
+    [Parameter(Mandatory)] [string] $StageDir,
     [Parameter(Mandatory)] [string] $OutputDir,
     [string] $AppExecutable = 'egyhostingdrive',
     [string] $AppIconName = 'EgyHostingDrive'
@@ -17,26 +18,21 @@ function Assert-ExitCode([string] $what) {
     if ($LASTEXITCODE -ne 0) { throw "$what failed with exit code $LASTEXITCODE" }
 }
 
-function Find-One([string] $root, [string] $name, [string] $folder = '') {
-    $found = Get-ChildItem -Path (Join-Path $root $folder) -Recurse -File -Filter $name | Select-Object -First 1
+function Find-One([string] $root, [string] $name) {
+    $found = Get-ChildItem -Path $root -Recurse -File -Filter $name | Select-Object -First 1
     if (!$found) { throw "$name not found under $root" }
     return $found.FullName
 }
 
-# Craft moves the build to a short path at the root of the drive, one folder per package
-$packageBuild = @(Join-Path $CraftRoot 'build\nextcloud-client') + @(Get-ChildItem "$(Split-Path -Qualifier $CraftRoot)\_" -Directory -ErrorAction SilentlyContinue).FullName |
-    Where-Object { $_ -and (Test-Path "$_\image*\msi\make-msi.bat") } | Select-Object -First 1
-if (!$packageBuild) { throw 'No install image of the client found' }
-Write-Host "Packaging from $packageBuild"
-$image = Split-Path (Split-Path (Find-One $packageBuild 'make-msi.bat' 'image*'))
-$msiDir = Split-Path (Find-One $image 'make-msi.bat')
+$image = Join-Path $StageDir 'image'
+$msiDir = Join-Path $image 'msi'
 
 $collect = Join-Path $OutputDir 'collect'
 New-Item -ItemType Directory -Force $collect | Out-Null
 Copy-Item (Join-Path $image 'bin\*') $collect -Recurse -Exclude '*.pdb'
 Copy-Item (Join-Path $image 'i18n') $collect -Recurse
 Copy-Item (Find-One $image 'sync-exclude.lst') $collect
-Copy-Item (Find-One $packageBuild "$AppIconName.ico") $collect
+Copy-Item (Join-Path $StageDir "$AppIconName.ico") $collect
 
 $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
 Assert-ExitCode 'vswhere'
