@@ -19,6 +19,8 @@ public:
     [[nodiscard]] QString web() const;
     void setDownloadUrl(const QString &v);
     [[nodiscard]] QString downloadUrl() const;
+    void setSha256(const QString &v);
+    [[nodiscard]] QString sha256() const;
     /**
       Parse XML object from DOM element.
      */
@@ -30,6 +32,7 @@ private:
     QString mVersionString;
     QString mWeb;
     QString mDownloadUrl;
+    QString mSha256;
 };
 
 } // namespace OCC

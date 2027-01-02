@@ -143,7 +143,9 @@ private Q_SLOTS:
 
             auto xmlResponse = "<?xml version=\"1.0\"?>\n<owncloudclient><version>600.0.0</version><versionstring>Nextcloud Client 600.0.0</versionstring><downloadurl>"_ba;
             xmlResponse.append(downloadTarget.toEncoded());
-            xmlResponse.append("</downloadurl><web>https://nextcloud.com/install</web></owncloudclient>"_ba);
+            xmlResponse.append("</downloadurl><sha256>"_ba);
+            xmlResponse.append(QCryptographicHash::hash("This would be the installer"_ba, QCryptographicHash::Sha256).toHex());
+            xmlResponse.append("</sha256><web>https://nextcloud.com/install</web></owncloudclient>"_ba);
 
             responder.write(xmlResponse, headers);
         });
@@ -185,6 +187,96 @@ private Q_SLOTS:
         const auto updateContents = updateFile.readAll();
         updateFile.close();
         QCOMPARE(updateContents, "This would be the installer"_ba);
+    }
+
+    void testUpdaterRejectsUnverifiedInstaller_data()
+    {
+        QTest::addColumn<QByteArray>("checksum");
+        QTest::addColumn<bool>("downloaded");
+
+        const auto otherInstaller = QCryptographicHash::hash("Another installer"_ba, QCryptographicHash::Sha256).toHex();
+        QTest::newRow("no checksum") << QByteArray{} << false;
+        QTest::newRow("malformed checksum") << "1234abcd"_ba << false;
+        QTest::newRow("checksum of another installer") << otherInstaller << true;
+    }
+
+    void testUpdaterRejectsUnverifiedInstaller()
+    {
+        QFETCH(QByteArray, checksum);
+        QFETCH(bool, downloaded);
+
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        QVERIFY(ConfigFile::setConfDir(tempDir.path()));
+
+        auto installerRequested = false;
+        QHttpServer httpServer;
+        httpServer.route("/updateinfo.xml", [&checksum](const QHttpServerRequest &request, QHttpServerResponder &responder) -> void {
+            auto downloadTarget = request.url();
+            downloadTarget.setPath("/Nextcloud.msi");
+            QHttpHeaders headers;
+            headers.append(QHttpHeaders::WellKnownHeader::ContentType, "application/xml"_ba);
+            responder.write("<owncloudclient><version>600.0.0</version><downloadurl>"_ba + downloadTarget.toEncoded() + "</downloadurl><sha256>"_ba + checksum
+                                + "</sha256></owncloudclient>"_ba,
+                            headers);
+        });
+        httpServer.route("/Nextcloud.msi", [&installerRequested](QHttpServerResponder &responder) -> void {
+            installerRequested = true;
+            responder.write("This would be the installer"_ba, QHttpHeaders{});
+        });
+
+        QTcpServer tcpServer;
+        QVERIFY(tcpServer.listen(QHostAddress::LocalHost));
+        QVERIFY(httpServer.bind(&tcpServer));
+
+        NSISUpdater updater(QUrl("http://127.0.0.1:%1/updateinfo.xml"_L1.arg(tcpServer.serverPort())));
+        updater.checkForUpdate();
+        QTRY_COMPARE(updater.downloadState(), static_cast<int>(OCUpdater::DownloadFailed));
+        QCOMPARE(installerRequested, downloaded);
+
+        ConfigFile cfg;
+        QVERIFY(!QFileInfo::exists(FileSystem::joinPath(cfg.configPath(), "Nextcloud.msi"_L1)));
+        QSettings settings(cfg.configFile(), QSettings::IniFormat);
+        QVERIFY(!settings.contains("Updater/updateAvailable"_L1));
+    }
+
+    void testUpdaterReplacesStaleInstaller()
+    {
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        QVERIFY(ConfigFile::setConfDir(tempDir.path()));
+
+        ConfigFile cfg;
+        const auto installerPath = FileSystem::joinPath(cfg.configPath(), "Nextcloud.msi"_L1);
+        QFile staleInstaller(installerPath);
+        QVERIFY(staleInstaller.open(QIODevice::WriteOnly));
+        QVERIFY(staleInstaller.write("An incomplete download") > 0);
+        staleInstaller.close();
+
+        QHttpServer httpServer;
+        httpServer.route("/updateinfo.xml", [](const QHttpServerRequest &request, QHttpServerResponder &responder) -> void {
+            auto downloadTarget = request.url();
+            downloadTarget.setPath("/Nextcloud.msi");
+            responder.write("<owncloudclient><version>600.0.0</version><downloadurl>"_ba + downloadTarget.toEncoded() + "</downloadurl><sha256>"_ba
+                                + QCryptographicHash::hash("This would be the installer"_ba, QCryptographicHash::Sha256).toHex()
+                                + "</sha256></owncloudclient>"_ba,
+                            QHttpHeaders{});
+        });
+        httpServer.route("/Nextcloud.msi", [](QHttpServerResponder &responder) -> void {
+            responder.write("This would be the installer"_ba, QHttpHeaders{});
+        });
+
+        QTcpServer tcpServer;
+        QVERIFY(tcpServer.listen(QHostAddress::LocalHost));
+        QVERIFY(httpServer.bind(&tcpServer));
+
+        NSISUpdater updater(QUrl("http://127.0.0.1:%1/updateinfo.xml"_L1.arg(tcpServer.serverPort())));
+        updater.checkForUpdate();
+        QTRY_COMPARE(updater.downloadState(), static_cast<int>(OCUpdater::DownloadComplete));
+
+        QFile installer(installerPath);
+        QVERIFY(installer.open(QIODevice::ReadOnly));
+        QCOMPARE(installer.readAll(), "This would be the installer"_ba);
     }
 #endif
 };

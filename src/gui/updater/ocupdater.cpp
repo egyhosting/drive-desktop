@@ -26,6 +26,22 @@ const auto updateAvailableC = QStringLiteral("Updater/updateAvailable");
 const auto updateTargetVersionC = QStringLiteral("Updater/updateTargetVersion");
 const auto updateTargetVersionStringC = QStringLiteral("Updater/updateTargetVersionString");
 const auto autoUpdateAttemptedC = QStringLiteral("Updater/autoUpdateAttempted");
+
+[[nodiscard]] bool isSha256(const QString &checksum)
+{
+    static const QRegularExpression sha256Expression(QStringLiteral("^[0-9a-fA-F]{64}$"));
+    return sha256Expression.match(checksum).hasMatch();
+}
+
+[[nodiscard]] bool fileMatchesSha256(const QString &path, const QString &expectedChecksum)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        return false;
+    }
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    return hash.addData(&file) && hash.result() == QByteArray::fromHex(expectedChecksum.toLatin1());
+}
 }
 
 UpdaterScheduler::UpdaterScheduler(QObject *parent)
@@ -323,6 +339,13 @@ void NSISUpdater::slotDownloadFinished()
     QUrl url(reply->url());
     _file->close();
 
+    if (!fileMatchesSha256(_file->fileName(), updateInfo().sha256())) {
+        qCWarning(lcUpdater) << "Discarding" << url.toString() << "because it does not match the announced checksum";
+        _file.reset();
+        setDownloadState(DownloadFailed);
+        return;
+    }
+
     ConfigFile cfg;
     QSettings settings(cfg.configFile(), QSettings::IniFormat);
 
@@ -332,7 +355,11 @@ void NSISUpdater::slotDownloadFinished()
         oldTargetFile.remove();
     }
 
-    QFile::copy(_file->fileName(), _targetFile);
+    if (!QFile::copy(_file->fileName(), _targetFile)) {
+        qCWarning(lcUpdater) << "Could not store the update as" << _targetFile;
+        setDownloadState(DownloadFailed);
+        return;
+    }
     setDownloadState(DownloadComplete);
     qCInfo(lcUpdater) << "Downloaded" << url.toString() << "to" << _targetFile;
     settings.setValue(updateTargetVersionC, updateInfo().version());
@@ -367,11 +394,15 @@ void NSISUpdater::versionInfoArrived(const UpdateInfo &info)
             const auto url = info.downloadUrl();
             if (url.isEmpty()) {
                 showNoUrlDialog(info);
+            } else if (!isSha256(info.sha256())) {
+                qCWarning(lcUpdater) << "Ignoring the update because it was announced without a valid SHA-256 checksum";
+                setDownloadState(DownloadFailed);
             } else {
                 _targetFile = cfg.configPath() + url.mid(url.lastIndexOf('/')+1);
-                if (QFile(_targetFile).exists()) {
+                if (fileMatchesSha256(_targetFile, info.sha256())) {
                     setDownloadState(DownloadComplete);
                 } else {
+                    QFile::remove(_targetFile);
                     auto request = QNetworkRequest(QUrl(url));
                     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
                     QNetworkReply *reply = qnam()->get(request);

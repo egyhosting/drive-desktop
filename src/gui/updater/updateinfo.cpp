@@ -51,6 +51,16 @@ QString UpdateInfo::downloadUrl() const
     return mDownloadUrl;
 }
 
+void UpdateInfo::setSha256(const QString &v)
+{
+    mSha256 = v;
+}
+
+QString UpdateInfo::sha256() const
+{
+    return mSha256;
+}
+
 UpdateInfo UpdateInfo::parseElement(const QDomElement &element, bool *ok)
 {
     if (element.tagName() != QLatin1String("owncloudclient")) {
@@ -74,6 +84,8 @@ UpdateInfo UpdateInfo::parseElement(const QDomElement &element, bool *ok)
             result.setWeb(e.text());
         } else if (e.tagName() == QLatin1String("downloadurl")) {
             result.setDownloadUrl(e.text());
+        } else if (e.tagName() == QLatin1String("sha256")) {
+            result.setSha256(e.text());
         }
     }
 
