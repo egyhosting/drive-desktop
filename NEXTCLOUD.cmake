@@ -19,7 +19,7 @@ endif()
 set( APPLICATION_CONFIG_NAME "${APPLICATION_EXECUTABLE}" )
 set( APPLICATION_DOMAIN     "egyhosting.com" )
 set( APPLICATION_VENDOR     "EgyHosting" )
-set( APPLICATION_UPDATE_URL "https://drive.egyhosting.com/desktop-updates/" CACHE STRING "URL for updater" )
+set( APPLICATION_UPDATE_URL "https://drive.egyhosting.com/themes/desktop-updates/windows.xml" CACHE STRING "URL for updater" )
 set(APPLICATION_SPARKLE_PUBLIC_ED_KEY "c3RcfDWDayvsYSZW8FhZN1UOJhvPVN30zleb4zOqbtU=" CACHE STRING "Base64-encoded Sparkle EdDSA public key for macOS updates")
 set( APPLICATION_HELP_URL   "" CACHE STRING "URL for the help menu" )
 
@@ -109,7 +109,7 @@ if(DEFINED ENV{DRIVE_BUILD_NUMBER})
 endif()
 
 ## Updater options
-option( BUILD_UPDATER "Build updater" OFF )
+option( BUILD_UPDATER "Build updater" ON )
 
 option( WITH_PROVIDERS "Build with providers list" ON )
 
