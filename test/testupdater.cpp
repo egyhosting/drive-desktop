@@ -229,7 +229,7 @@ private Q_SLOTS:
         QVERIFY(tcpServer.listen(QHostAddress::LocalHost));
         QVERIFY(httpServer.bind(&tcpServer));
 
-        NSISUpdater updater(QUrl("http://127.0.0.1:%1/updateinfo.xml"_L1.arg(tcpServer.serverPort())));
+        NSISUpdater updater(QUrl("http://127.0.0.1:%1/updateinfo.xml"_L1.arg(QString::number(tcpServer.serverPort()))));
         updater.checkForUpdate();
         QTRY_COMPARE(updater.downloadState(), static_cast<int>(OCUpdater::DownloadFailed));
         QCOMPARE(installerRequested, downloaded);
@@ -270,7 +270,7 @@ private Q_SLOTS:
         QVERIFY(tcpServer.listen(QHostAddress::LocalHost));
         QVERIFY(httpServer.bind(&tcpServer));
 
-        NSISUpdater updater(QUrl("http://127.0.0.1:%1/updateinfo.xml"_L1.arg(tcpServer.serverPort())));
+        NSISUpdater updater(QUrl("http://127.0.0.1:%1/updateinfo.xml"_L1.arg(QString::number(tcpServer.serverPort()))));
         updater.checkForUpdate();
         QTRY_COMPARE(updater.downloadState(), static_cast<int>(OCUpdater::DownloadComplete));
 
