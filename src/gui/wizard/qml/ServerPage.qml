@@ -178,8 +178,9 @@ ColumnLayout {
         }
 
         Rectangle {
-            x: 8
-            y: 0
+            anchors.left: parent.left
+            anchors.leftMargin: 8
+            anchors.top: parent.top
             width: serverAddressLabel.implicitWidth + 8
             height: serverAddressLabel.implicitHeight
             color: Style.wizardWindowBackground
