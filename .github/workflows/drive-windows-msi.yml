@@ -8,6 +8,7 @@ on:
       - egyhosting/drive-brand
 
 permissions:
+  actions: read
   contents: read
 
 concurrency:
@@ -111,11 +112,21 @@ jobs:
         shell: pwsh
         run: admin\win\egyhosting\package-msi.ps1 -CraftRoot "${{ github.workspace }}\${{ env.CRAFT_TARGET }}" -StageDir "$env:STAGE_DIR" -OutputDir "$env:RUNNER_TEMP\msi"
 
+      - name: Write the update feed
+        shell: pwsh
+        run: |
+          $msi = Get-ChildItem "$env:RUNNER_TEMP\msi" -Filter *.msi
+          $version = [regex]::Match($msi.Name, '\d+(\.\d+){3}').Value
+          $releases = "https://github.com/$env:GITHUB_REPOSITORY/releases"
+          admin\win\egyhosting\make-update-feed.ps1 -Msi $msi.FullName -Version $version `
+              -DownloadUrl "$releases/download/drive-$version/$($msi.Name)" -WebUrl "$releases/tag/drive-$version" `
+              -OutputFile "$env:RUNNER_TEMP\msi\windows.xml"
+
       - name: Upload the MSI
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: EgyHostingDrive-msi
-          path: ${{ runner.temp }}\msi\*.msi
+          path: ${{ runner.temp }}\msi
           if-no-files-found: error
 
       - name: Install, start and remove the client
@@ -123,6 +134,22 @@ jobs:
         run: |
           $msi = (Get-ChildItem "$env:RUNNER_TEMP\msi" -Filter *.msi).FullName
           admin\win\egyhosting\test-msi.ps1 -Msi $msi -OutputDir "$env:RUNNER_TEMP\msi-test"
+
+      - name: Update the client
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $msi = (Get-ChildItem "$env:RUNNER_TEMP\msi" -Filter *.msi).FullName
+          $previous = "$env:RUNNER_TEMP\previous"
+          $run = gh run list --workflow drive-windows-msi.yml --branch "$env:GITHUB_REF_NAME" --status success --limit 1 --json databaseId --jq '.[0].databaseId'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($run) {
+              gh run download $run --name EgyHostingDrive-msi --dir $previous
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+              $previousMsi = (Get-ChildItem $previous -Filter *.msi).FullName
+          }
+          admin\win\egyhosting\test-update.ps1 -Msi $msi -PreviousMsi $previousMsi -OutputDir "$env:RUNNER_TEMP\msi-test"
 
       - name: Upload the test results
         if: always()
