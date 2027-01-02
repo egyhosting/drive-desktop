@@ -112,7 +112,8 @@ try {
     & "$PSScriptRoot\make-update-feed.ps1" -Msi $Msi @feed
     $client = Start-Client 'update-download.log'
     $deadline = (Get-Date).AddSeconds($updateSeconds)
-    while (!(Select-String 'nextcloud.gui.updater.*Downloaded' "$OutputDir\update-download.log" -Quiet -ErrorAction SilentlyContinue)) {
+    $log = Join-Path $OutputDir 'update-download.log'
+    while (!(Test-Path $log) -or !(Select-String 'nextcloud.gui.updater.*Downloaded' $log -Quiet)) {
         if ((Get-Date) -gt $deadline) { throw 'The client did not download the update' }
         Start-Sleep -Seconds 1
     }
